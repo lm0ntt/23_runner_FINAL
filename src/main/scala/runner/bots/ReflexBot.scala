@@ -2,59 +2,57 @@ package runner.bots
 
 import runner.*
 
-/**
- * Рефлексивний бот (поки що на випадковій моделі моторики).
- * Студенти замінюють цю реалізацію на чисті патерн-матчинги в Лекції 2.
- */
 class ReflexBot(seed: Long = 202L) extends CyberBot:
 
   override def name: String = "ReflexBot"
 
   override def decide(observation: Observation): Action =
-    val hero = observation.hero
-
     observation.upcoming.headOption match
       case None =>
         Action.KeepRunning
 
       case Some(slice) =>
-        val lane = hero.lane
+        val lane = observation.hero.lane
 
-        val low = slice.hasObstacleAt(lane, Height.Low)
-        val mid = slice.hasObstacleAt(lane, Height.Mid)
-        val high = slice.hasObstacleAt(lane, Height.High)
-
-        if low && high then
-          moveToSafeLane(lane, slice)
-        else if low then
-          Action.Jump
-        else if mid then
-          Action.Duck
-        else
-          Action.KeepRunning
-
-  private def moveToSafeLane(
-                              currentLane: Lane,
-                              slice: TunnelSlice
-                            ): Action =
-
-    val candidates = currentLane match
-      case Lane.Left =>
-        List((Lane.Center, Action.MoveRight))
-
-      case Lane.Center =>
-        List(
-          (Lane.Left, Action.MoveLeft),
-          (Lane.Right, Action.MoveRight)
+        val candidates = List(
+          Action.KeepRunning,
+          Action.Duck,
+          Action.Jump,
+          Action.MoveLeft,
+          Action.MoveRight
         )
 
-      case Lane.Right =>
-        List((Lane.Center, Action.MoveLeft))
+        candidates.find(action => isSafe(lane, action, slice))
+          .getOrElse(Action.KeepRunning)
 
-    candidates.find { case (lane, _) =>
-      !slice.hasObstacleAt(lane, Height.Low) &&
-        !slice.hasObstacleAt(lane, Height.Mid) &&
-        !slice.hasObstacleAt(lane, Height.High)
-    } match
-      case Some((_, action)) => action
-      case None => Action.KeepRunning
+  private def isSafe(
+                      lane: Lane,
+                      action: Action,
+                      slice: TunnelSlice
+                    ): Boolean =
+    val (targetLane, stance) = action match
+      case Action.MoveLeft =>
+        (lane.left.getOrElse(lane), Stance.Running)
+
+      case Action.MoveRight =>
+        (lane.right.getOrElse(lane), Stance.Running)
+
+      case Action.Jump =>
+        (lane, Stance.Jumping)
+
+      case Action.Duck =>
+        (lane, Stance.Ducking)
+
+      case Action.KeepRunning =>
+        (lane, Stance.Running)
+
+    stance match
+      case Stance.Running =>
+        !slice.hasObstacleAt(targetLane, Height.Low) &&
+          !slice.hasObstacleAt(targetLane, Height.Mid)
+
+      case Stance.Jumping =>
+        !slice.hasObstacleAt(targetLane, Height.High)
+
+      case Stance.Ducking =>
+        !slice.hasObstacleAt(targetLane, Height.Low)
